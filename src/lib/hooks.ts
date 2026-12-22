@@ -8,6 +8,16 @@ export const toFaDigits = (value: number | string): string =>
 
 export const padFa = (value: number): string => toFaDigits(String(value).padStart(2, '0'))
 
+/**
+ * Jumps the window to a scroll position immediately, bypassing the global
+ * `scroll-behavior: smooth` (which `behavior: 'auto'` would still honour).
+ */
+export function scrollToInstant(top: number) {
+  // `behavior: 'auto'` would still honour the global `scroll-behavior: smooth`;
+  // `'instant'` bypasses it so the new page is already at its position on paint.
+  window.scrollTo({ top: Math.max(0, top), behavior: 'instant' as ScrollBehavior })
+}
+
 /** Tracks the user's reduced-motion preference and keeps it in sync. */
 export function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => {

@@ -18,8 +18,10 @@ const clamp = (value: number, min: number, max: number) => Math.min(Math.max(val
 
 /**
  * Fixed-size frame that reveals a tall full-page screenshot by scrolling it
- * vertically — on hover for pointers, on tap for touch devices. The travel
- * distance is measured from the rendered image, never a fixed guess.
+ * vertically — on hover for pointers, on tap for touch devices. Landscape
+ * screenshots (wider than tall) are shown at their own aspect ratio without a
+ * fixed viewport, so no empty space is left below them. The travel distance is
+ * measured from the rendered image, never a fixed guess.
  */
 export function ProjectScreenshotPreview({
   project,
@@ -37,6 +39,7 @@ export function ProjectScreenshotPreview({
   const [duration, setDuration] = useState(6)
   const [playing, setPlaying] = useState(false)
   const [hoverCapable, setHoverCapable] = useState(false)
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null)
 
   useEffect(() => {
     const query = window.matchMedia('(hover: hover) and (pointer: fine)')
@@ -71,26 +74,46 @@ export function ProjectScreenshotPreview({
     [],
   )
 
-  const active = playing && offset > 0 && !reduced
+  // Landscape screenshots are contained at their natural aspect ratio.
+  const landscape = Boolean(natural && natural.width > natural.height)
+
+  const active = playing && offset > 0 && !reduced && !landscape
 
   return (
     <div className={className}>
       <div
         ref={frameRef}
-        className={`shot-frame group/frame rounded-2xl border border-white/10 ${frameClass} ${
-          active ? 'is-scrolling is-bottom' : ''
-        }`}
+        tabIndex={offset > 0 && !landscape ? 0 : -1}
+        role={offset > 0 && !landscape ? 'button' : undefined}
+        aria-label={offset > 0 && !landscape ? `پیش‌نمایش تصویر ${project.titleFa}` : undefined}
+        aria-pressed={offset > 0 && !landscape ? playing : undefined}
+        onKeyDown={(event) => {
+          if (offset === 0 || landscape) return
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            setPlaying((value) => !value)
+          }
+        }}
+        className={`shot-frame group/frame rounded-2xl border border-white/10 ${
+          landscape ? '' : frameClass
+        } ${active ? 'is-scrolling is-bottom' : ''}`}
         style={
           {
             '--shot-offset': `${-offset}px`,
             '--shot-duration': `${duration}s`,
+            ...(landscape && natural
+              ? { aspectRatio: `${natural.width} / ${natural.height}`, background: '#eef2fa' }
+              : {}),
           } as React.CSSProperties
         }
         onPointerEnter={() => {
-          if (hoverCapable) setPlaying(true)
+          if (hoverCapable && !landscape) setPlaying(true)
         }}
         onPointerLeave={() => {
           if (hoverCapable) setPlaying(false)
+        }}
+        onClick={() => {
+          if (!hoverCapable && !landscape && offset > 0) setPlaying((value) => !value)
         }}
       >
         <div ref={contentRef}>
@@ -99,14 +122,17 @@ export function ProjectScreenshotPreview({
             fallbackSrc={project.localFallback}
             alt={project.altFa}
             label={`${project.titleFa} — ${project.categoryFa}`}
-            imgClassName="w-full h-auto select-none"
+            imgClassName="block w-full h-auto select-none"
             loading={priority ? 'eager' : 'lazy'}
             decoding={priority ? 'sync' : 'async'}
-            onReady={measure}
+            onReady={(width, height) => {
+              setNatural({ width, height })
+              measure()
+            }}
           />
         </div>
         <span className="pointer-events-none absolute inset-0 rounded-2xl ring-1 ring-inset ring-white/10" />
-        {!playing && offset > 0 ? (
+        {!playing && offset > 0 && !landscape ? (
           <span className="pointer-events-none absolute bottom-2 left-2 rounded-full bg-[#0B1C3D]/75 px-2.5 py-1 text-[10px] text-white/80 opacity-0 transition-opacity group-hover/frame:opacity-100">
             اسکرول تصویر
           </span>
@@ -119,7 +145,7 @@ export function ProjectScreenshotPreview({
             type="button"
             className="btn btn-outline btn-sm"
             aria-pressed={playing}
-            disabled={offset === 0}
+            disabled={offset === 0 || landscape}
             onClick={() => setPlaying((value) => !value)}
           >
             {playing ? 'توقف پیش‌نمایش' : 'مشاهده پیش‌نمایش'}

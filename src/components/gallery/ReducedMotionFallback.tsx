@@ -9,7 +9,7 @@ import { ProjectScreenshotPreview } from '../project/ProjectScreenshotPreview'
 import { AssetImage } from '../ui/AssetImage'
 
 interface ReducedMotionFallbackProps {
-  reason: 'reduced' | 'webgl'
+  reason: 'reduced' | 'manual' | 'webgl'
   onEnterGallery: () => void
 }
 
@@ -36,7 +36,7 @@ export function ReducedMotionFallback({ reason, onEnterGallery }: ReducedMotionF
             <p className="mt-3 max-w-xl text-[14px] leading-8 text-brand-ink">{brand.introFa}</p>
 
             <div className="mt-6 flex flex-wrap gap-3">
-              {reason === 'reduced' ? (
+              {reason !== 'webgl' ? (
                 <button type="button" className="btn btn-primary" onClick={onEnterGallery}>
                   ورود به تجربه سه‌بعدی
                 </button>
@@ -47,9 +47,11 @@ export function ReducedMotionFallback({ reason, onEnterGallery }: ReducedMotionF
             </div>
 
             <p className="mt-4 rounded-2xl border border-brand-border bg-white px-4 py-3 text-[12px] leading-6 text-brand-muted">
-              {reason === 'reduced'
-                ? 'بر اساس تنظیم کاهش حرکت در دستگاه شما، نسخه استاندارد وب‌سایت نمایش داده می‌شود. تمام محتوای گالری در همین صفحه و در نمای لیستی در دسترس است.'
-                : 'مرورگر شما از نمایش سه‌بعدی پشتیبانی نمی‌کند؛ نسخه استاندارد وب‌سایت با تمام محتوا نمایش داده می‌شود.'}
+              {reason === 'manual'
+                ? 'شما حالت «کاهش حرکت» را انتخاب کرده‌اید؛ نسخه استاندارد وب‌سایت نمایش داده می‌شود. هر زمان بخواهید می‌توانید از دکمه بالا به تجربه سه‌بعدی برگردید.'
+                : reason === 'reduced'
+                  ? 'بر اساس تنظیم کاهش حرکت در دستگاه شما، نسخه استاندارد وب‌سایت نمایش داده می‌شود. تمام محتوای گالری در همین صفحه و در نمای لیستی در دسترس است.'
+                  : 'مرورگر شما از نمایش سه‌بعدی پشتیبانی نمی‌کند؛ نسخه استاندارد وب‌سایت با تمام محتوا نمایش داده می‌شود.'}
             </p>
           </div>
 

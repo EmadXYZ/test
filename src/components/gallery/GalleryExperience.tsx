@@ -1,20 +1,51 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import * as THREE from 'three'
 import { GalleryScene } from './GalleryScene'
 import { ExhibitOverlays } from './ExhibitOverlays'
+import { screenElements } from './ScreenProjector'
+import type { FocusPose } from './CameraRig'
 import { GalleryEntrance } from './GalleryEntrance'
 import { AboutPanel, ContactPanel, SkillsPanel } from './SpacePanels'
 import { RoomNavigation } from './RoomNavigation'
+import { RoomExhibits } from './RoomExhibits'
 import { GalleryHeader } from '../nav/GalleryHeader'
 import { ReducedMotionFallback } from './ReducedMotionFallback'
 import { ProjectDetailModal } from '../project/ProjectDetailModal'
 import { spaceById, spaces } from '../../data/content'
 import { getProjectBySlug, projectsByOrder, type Project } from '../../data/projects'
-import { END_Z, ROOM_COUNT, START_Z, exhibits, roomCenterZ, roomIndexFromZ } from './layout'
-import { toFaDigits, useHasWebGL, usePrefersReducedMotion } from '../../lib/hooks'
+import {
+  END_Z,
+  ROOM_COUNT,
+  START_Z,
+  exhibits,
+  exhibitsForRoom,
+  focusPoseForExhibit,
+  getExhibitById,
+  progressForRoom,
+  roomIndexFromZ,
+  rooms,
+  type Exhibit,
+} from './layout'
+import { scrollToInstant, toFaDigits, useHasWebGL, usePrefersReducedMotion } from '../../lib/hooks'
 
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), max)
+
+const hashForRoom = (index: number) => `#space-${spaces[index].id}`
+
+const roomIndexFromHash = (): number | null => {
+  const match = window.location.hash.match(/^#space-([a-z]+)$/)
+  if (!match) return null
+  const space = spaces.find((item) => item.id === match[1])
+  return space ? space.index : null
+}
+
+const scrollToProgress = (progress: number, behavior: ScrollBehavior = 'auto') => {
+  const max = document.documentElement.scrollHeight - window.innerHeight
+  const top = Math.max(0, progress * max)
+  if (behavior === 'auto') scrollToInstant(top)
+  else window.scrollTo({ top, behavior })
+}
 
 function LoadingExperience() {
   return (
@@ -41,9 +72,14 @@ export function GalleryExperience() {
   const [entranceVisible, setEntranceVisible] = useState(true)
   const [hovered, setHovered] = useState<string | null>(null)
   const [openSlug, setOpenSlug] = useState<string | null>(null)
+  const [focusedId, setFocusedId] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
   const [pageVisible, setPageVisible] = useState(true)
+
   const progressRef = useRef(0)
+  const focusRef = useRef<FocusPose | null>(null)
+  const openerRef = useRef<string | null>(null)
+  const activeRoomRef = useRef(0)
 
   useEffect(() => {
     const timer = window.setTimeout(() => setReady(true), 850)
@@ -56,11 +92,43 @@ export function GalleryExperience() {
     return () => document.removeEventListener('visibilitychange', onVisibility)
   }, [])
 
-  // Entering the gallery always starts at the entrance lobby.
-  useEffect(() => {
+  const clearFocus = useCallback(() => {
+    focusRef.current = null
+    setFocusedId((current) => (current === null ? current : null))
+  }, [])
+
+  const focusExhibit = useCallback((exhibit: Exhibit) => {
+    focusRef.current = focusPoseForExhibit(exhibit)
+    setFocusedId(exhibit.id)
+  }, [])
+
+  // Explicit room selection: pushes a history entry so Back returns here.
+  const selectRoom = useCallback(
+    (index: number, behavior: ScrollBehavior = 'smooth') => {
+      clearFocus()
+      const hash = hashForRoom(index)
+      const url = `${window.location.pathname}${window.location.search}${hash}`
+      if (window.location.hash !== hash) {
+        window.history.pushState({ room: index }, '', url)
+      }
+      scrollToProgress(progressForRoom(index), behavior)
+    },
+    [clearFocus],
+  )
+
+  // Deep-link reload: settle on the linked room before the first paint.
+  useLayoutEffect(() => {
     if (!useGallery) return
-    if (/^#space-/.test(window.location.hash)) return
-    window.scrollTo({ top: 0, behavior: 'auto' })
+    const linked = roomIndexFromHash()
+    if (linked !== null && linked > 0) {
+      scrollToProgress(progressForRoom(linked), 'auto')
+      progressRef.current = progressForRoom(linked)
+      activeRoomRef.current = linked
+      setActiveRoom(linked)
+      setEntranceVisible(false)
+    } else {
+      scrollToInstant(0)
+    }
   }, [useGallery])
 
   useEffect(() => {
@@ -73,9 +141,23 @@ export function GalleryExperience() {
       progressRef.current = progress
       const z = START_Z + (END_Z - START_Z) * progress
       const room = roomIndexFromZ(z)
-      setActiveRoom((current) => (current === room ? current : room))
-      const showEntrance = room === 0 && progress < 0.095
+      if (room !== activeRoomRef.current) {
+        activeRoomRef.current = room
+        setActiveRoom(room)
+      }
+      const showEntrance = room === 0 && progress < 0.16
       setEntranceVisible((current) => (current === showEntrance ? current : showEntrance))
+      // Scrolling away from a focused exhibit returns the camera to the room view.
+      if (focusRef.current) clearFocus()
+      // Continuous scrolling only updates the current entry, never adds new ones.
+      const hash = hashForRoom(room)
+      if (window.location.hash !== hash) {
+        window.history.replaceState(
+          window.history.state,
+          '',
+          `${window.location.pathname}${window.location.search}${hash}`,
+        )
+      }
     }
     const onScroll = () => {
       if (!frame) frame = window.requestAnimationFrame(read)
@@ -88,45 +170,65 @@ export function GalleryExperience() {
       window.removeEventListener('resize', onScroll)
       if (frame) window.cancelAnimationFrame(frame)
     }
-  }, [useGallery])
+  }, [useGallery, clearFocus])
 
-  const scrollToRoom = useCallback((index: number, behavior: ScrollBehavior = 'smooth') => {
-    if (index === 0) {
-      window.scrollTo({ top: 0, behavior })
-      return
+  // Back / Forward restore the room stored in the history entry.
+  useEffect(() => {
+    if (!useGallery) return
+    const onPop = () => {
+      const linked = roomIndexFromHash()
+      const index = linked ?? 0
+      clearFocus()
+      activeRoomRef.current = index
+      setActiveRoom(index)
+      setEntranceVisible(index === 0)
+      scrollToProgress(progressForRoom(index), 'auto')
     }
-    const progress = (START_Z - roomCenterZ(index)) / (START_Z - END_Z)
-    const max = document.documentElement.scrollHeight - window.innerHeight
-    window.scrollTo({ top: Math.max(0, progress * max), behavior })
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [useGallery, clearFocus])
+
+  // Switching to the reduced-motion standard page must not keep the gallery
+  // scroll offset or a stale room hash.
+  const enterReduced = useCallback(() => {
+    focusRef.current = null
+    setFocusedId(null)
+    window.history.replaceState(null, '', window.location.pathname)
+    scrollToInstant(0)
+    setMotion('reduced')
   }, [])
 
-  // Keep the active space in the URL so a room can be linked and reloaded.
-  useEffect(() => {
-    if (!useGallery) return
-    const hash = `#space-${spaces[activeRoom].id}`
-    if (window.location.hash !== hash) window.history.replaceState(null, '', hash)
-  }, [activeRoom, useGallery])
+  const openProject = useCallback((project: Project, exhibitId?: string) => {
+    openerRef.current = exhibitId ?? null
+    setOpenSlug(project.slug)
+  }, [])
 
-  useEffect(() => {
-    if (!useGallery) return
-    const match = window.location.hash.match(/^#space-([a-z]+)$/)
-    if (!match) return
-    const target = spaces.find((space) => space.id === match[1])
-    if (!target || target.index === 0) return
-    const timer = window.setTimeout(() => scrollToRoom(target.index, 'auto'), 80)
-    return () => window.clearTimeout(timer)
-  }, [useGallery, scrollToRoom])
+  const closeProject = useCallback(() => {
+    const id = openerRef.current
+    openerRef.current = null
+    setOpenSlug(null)
+    if (id) {
+      window.setTimeout(() => {
+        screenElements.get(id)?.querySelector<HTMLElement>('[role="button"]')?.focus()
+      }, 0)
+    }
+  }, [])
 
-  const openProject = useCallback((project: Project) => setOpenSlug(project.slug), [])
   const handleHover = useCallback((id: string | null) => setHovered(id), [])
 
   const project = openSlug ? getProjectBySlug(openSlug) : undefined
   const hoveredProject = hovered ? getProjectBySlug(hovered) : undefined
   const space = spaceById(spaces[activeRoom].id)
-  const nearbyExhibits = useMemo(
-    () => exhibits.filter((exhibit) => Math.abs(exhibit.roomIndex - activeRoom) <= 1),
-    [activeRoom],
-  )
+  const nearbyExhibits = useMemo(() => {
+    const ids = new Set<string>()
+    for (const index of [activeRoom - 1, activeRoom, activeRoom + 1]) {
+      const room = rooms[index]
+      if (room) room.exhibitIds.forEach((id) => ids.add(id))
+    }
+    return [...ids].map((id) => getExhibitById(id)).filter((item): item is Exhibit => Boolean(item))
+  }, [activeRoom])
+  const roomExhibits = useMemo(() => exhibitsForRoom(activeRoom), [activeRoom])
+  const focusedExhibit = focusedId ? getExhibitById(focusedId) : undefined
 
   const accessibilityList = useMemo(
     () => (
@@ -147,10 +249,18 @@ export function GalleryExperience() {
   )
 
   if (!useGallery) {
+    const reason: 'reduced' | 'manual' | 'webgl' = !webglSupported
+      ? 'webgl'
+      : motion === 'reduced'
+        ? 'manual'
+        : 'reduced'
     return (
       <ReducedMotionFallback
-        reason={webglSupported ? 'reduced' : 'webgl'}
-        onEnterGallery={() => setMotion('gallery')}
+        reason={reason}
+        onEnterGallery={() => {
+          setMotion('gallery')
+          scrollToInstant(0)
+        }}
       />
     )
   }
@@ -161,7 +271,7 @@ export function GalleryExperience() {
         <Canvas
           dpr={[1, 1.8]}
           frameloop={pageVisible ? 'always' : 'never'}
-          camera={{ fov: 52, position: [0, 1.75, START_Z], near: 0.1, far: 180 }}
+          camera={{ fov: 52, position: rooms[0].camera, near: 0.1, far: 220 }}
           gl={{ antialias: true, powerPreference: 'high-performance' }}
           style={{ touchAction: 'pan-y' }}
           onCreated={({ gl }) => {
@@ -169,26 +279,27 @@ export function GalleryExperience() {
             gl.toneMappingExposure = 1.1
           }}
         >
-          <GalleryScene progressRef={progressRef} activeRoom={activeRoom} />
+          <GalleryScene activeRoom={activeRoom} focusRef={focusRef} />
         </Canvas>
       </div>
 
       <ExhibitOverlays
         exhibits={nearbyExhibits}
+        focusedId={focusedId}
         onOpenProject={openProject}
         onHover={handleHover}
       />
 
-      {/* Scroll track that drives the camera dolly. */}
+      {/* Scroll track that drives the camera. */}
       <div style={{ height: `${ROOM_COUNT * 108}vh` }} aria-hidden="true" />
 
       <GalleryHeader
         activeRoom={activeRoom}
-        onSelectRoom={scrollToRoom}
-        onToggleMotion={() => setMotion('reduced')}
+        onSelectRoom={(index) => selectRoom(index)}
+        onToggleMotion={enterReduced}
       />
 
-      <GalleryEntrance visible={entranceVisible} onEnter={() => scrollToRoom(1)} />
+      <GalleryEntrance visible={entranceVisible} onEnter={() => selectRoom(1)} />
 
       {activeRoom > 0 ? (
         <div className="pointer-events-none fixed inset-x-0 top-[74px] z-20 flex justify-center px-4">
@@ -204,6 +315,14 @@ export function GalleryExperience() {
           </div>
         </div>
       ) : null}
+
+      <RoomExhibits
+        exhibits={roomExhibits}
+        focused={focusedExhibit ?? null}
+        onFocus={focusExhibit}
+        onClearFocus={clearFocus}
+        onOpenProject={openProject}
+      />
 
       {activeRoom === 1 ? <AboutPanel /> : null}
       {activeRoom === 5 ? <SkillsPanel /> : null}
@@ -223,7 +342,14 @@ export function GalleryExperience() {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={() => setOpenSlug(hoveredProject.slug)}
+                onClick={() =>
+                  openProject(
+                    hoveredProject,
+                    exhibits.find(
+                      (item) => item.kind === 'project' && item.project.slug === hoveredProject.slug,
+                    )?.id,
+                  )
+                }
               >
                 جزئیات پروژه
               </button>
@@ -242,9 +368,9 @@ export function GalleryExperience() {
 
       <RoomNavigation
         activeRoom={activeRoom}
-        onSelectRoom={scrollToRoom}
+        onSelectRoom={(index) => selectRoom(index)}
         reducedMotion={reduced}
-        onToggleMotion={() => setMotion('reduced')}
+        onToggleMotion={enterReduced}
       />
 
       {accessibilityList}
@@ -254,7 +380,7 @@ export function GalleryExperience() {
       {project ? (
         <ProjectDetailModal
           project={project}
-          onClose={() => setOpenSlug(null)}
+          onClose={closeProject}
           onNavigate={(slug) => setOpenSlug(slug)}
         />
       ) : null}

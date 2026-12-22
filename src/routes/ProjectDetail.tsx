@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getProjectBySlug, getProjectNeighbours, projectsByOrder } from '../data/projects'
 import { useSeo } from '../lib/useSeo'
+import { galleryHashForProjectType } from '../components/gallery/layout'
 import { ProjectScreenshotPreview } from '../components/project/ProjectScreenshotPreview'
 import { FullScreenshotViewer } from '../components/project/FullScreenshotViewer'
 import NotFound from './NotFound'
@@ -10,6 +11,7 @@ export default function ProjectDetail() {
   const { slug } = useParams()
   const project = slug ? getProjectBySlug(slug) : undefined
   const [fullView, setFullView] = useState(false)
+  const closeFullView = useCallback(() => setFullView(false), [])
 
   useSeo({
     title: project
@@ -84,7 +86,14 @@ export default function ProjectDetail() {
               priority
             />
             <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className="btn btn-outline btn-sm" onClick={() => setFullView(true)}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={(event) => {
+                  event.currentTarget.focus()
+                  setFullView(true)
+                }}
+              >
                 نمایش تصویر کامل
               </button>
               <a
@@ -96,7 +105,10 @@ export default function ProjectDetail() {
                 مشاهده سایت
               </a>
               <Link to="/portfolio/" className="btn btn-ghost btn-sm">
-                بازگشت به گالری
+                بازگشت به نمونه‌کارها
+              </Link>
+              <Link to={`/${galleryHashForProjectType(project.projectType)}`} className="btn btn-outline btn-sm">
+                بازگشت به گالری سه‌بعدی
               </Link>
             </div>
           </div>
@@ -193,7 +205,7 @@ export default function ProjectDetail() {
         </section>
       ) : null}
 
-      {fullView ? <FullScreenshotViewer project={project} onClose={() => setFullView(false)} /> : null}
+      {fullView ? <FullScreenshotViewer project={project} onClose={closeFullView} /> : null}
     </>
   )
 }

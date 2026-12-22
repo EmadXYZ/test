@@ -88,10 +88,16 @@ function validate(input) {
 
   if (name.length < 3) errors.name = 'نام و نام خانوادگی را کامل وارد کنید.'
   const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact)
-  const isPhone = /^[0-9\u06F0-\u06F9+\-\s()]{8,20}$/.test(contact)
+  const phoneDigits = contact
+    .replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[\s\-()]/g, '')
+  const isPhone = /^\+?\d{10,15}$/.test(phoneDigits)
   if (!contact) errors.contact = 'ایمیل یا شماره تماس الزامی است.'
   else if (!isEmail && !isPhone) errors.contact = 'ایمیل یا شماره تماس معتبر نیست.'
   if (message.length < 10) errors.message = 'توضیحات پروژه را کمی کامل‌تر بنویسید.'
+  if (website && !/^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}([/?#]\S*)?$/i.test(website)) {
+    errors.website = 'آدرس وب‌سایت معتبر نیست؛ مانند example.com'
+  }
   if (service && !SERVICES.has(service)) errors.service = 'نوع خدمات انتخاب‌شده معتبر نیست.'
 
   return {

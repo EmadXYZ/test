@@ -114,13 +114,13 @@ export function ContactPanel() {
         <Link to="/contact/" className="btn btn-primary btn-sm">
           شروع همکاری
         </Link>
-        <Link to="/contact/?service=بازطراحی%20سایت" className="btn btn-outline btn-sm">
+        <Link to="/contact/?service=redesign" className="btn btn-outline btn-sm">
           درخواست بررسی و بازطراحی سایت
         </Link>
       </div>
       <p className="mt-3 text-[11px] leading-6 text-brand-muted">
-        اطلاعات تماس مستقیم تنها در صورت تأیید مالک سایت نمایش داده می‌شود؛ فعلاً فرم درخواست همکاری
-        در دسترس است.
+        فرم درخواست همکاری در دسترس است؛ درخواست شما به‌صورت خصوصی بررسی می‌شود و در اولین فرصت پاسخ
+        داده می‌شود.
       </p>
     </SidePanel>
   )

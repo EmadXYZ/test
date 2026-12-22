@@ -191,36 +191,50 @@ export const skillAreas: SkillArea[] = [
 
 export const services = [
   {
+    id: 'wordpress-site',
     titleFa: 'طراحی سایت وردپرسی',
     detailFa: 'ساخت سایت کامل با وردپرس، متناسب با نیاز کسب‌وکار.',
   },
   {
+    id: 'redesign',
     titleFa: 'بازطراحی سایت',
     detailFa: 'بازطراحی ظاهر و تجربه سایت موجود بدون از دست دادن محتوا.',
   },
   {
+    id: 'elementor',
     titleFa: 'طراحی سایت با المنتور',
     detailFa: 'پیاده‌سازی دقیق طراحی با المنتور و صفحات واکنش‌گرا.',
   },
   {
+    id: 'ai-redesign',
     titleFa: 'بازطراحی با کمک هوش مصنوعی',
     detailFa: 'ترکیب قضاوت طراحی و ابزارهای هوشمند برای نتیجه سریع‌تر.',
   },
   {
+    id: 'ux',
     titleFa: 'بهینه‌سازی تجربه کاربری',
     detailFa: 'بازبینی مسیر کاربر، خوانایی و انسجام بصری صفحات.',
   },
   {
+    id: 'seo',
     titleFa: 'سئو و بهینه‌سازی سایت',
     detailFa: 'سئوی داخلی، ساختار محتوا و بهبود سرعت و دسترس‌پذیری.',
   },
   {
+    id: 'analytics',
     titleFa: 'اتصال ابزارهای تحلیل و رهگیری',
     detailFa: 'راه‌اندازی Search Console، Analytics، Tag Manager و Clarity.',
   },
 ]
 
 export const serviceOptions = [...services.map((service) => service.titleFa), 'مشاوره و موارد دیگر']
+
+/** Resolves a stable service id (or a legacy title) to the form option title. */
+export const resolveServiceTitle = (value: string): string => {
+  const byId = services.find((service) => service.id === value)
+  if (byId) return byId.titleFa
+  return serviceOptions.includes(value) ? value : ''
+}
 
 export const processSteps = [
   { titleFa: 'گفت‌وگو و شناخت', detailFa: 'درک هدف کسب‌وکار، مخاطب و محدودیت‌ها.' },

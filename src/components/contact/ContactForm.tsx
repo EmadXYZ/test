@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { serviceOptions } from '../../data/content'
 
 type Status = 'idle' | 'submitting' | 'success' | 'error'
@@ -24,16 +24,28 @@ const emptyValues: FormValues = {
 }
 
 const fieldBase =
-  'w-full rounded-2xl border border-brand-border bg-white px-3.5 py-2.5 text-[13px] text-brand-navy outline-none transition placeholder:text-brand-muted/60 focus:border-brand-blue'
+  'w-full rounded-2xl border border-brand-border bg-white px-3.5 py-2.5 text-[13px] text-brand-navy outline-none transition placeholder:text-brand-muted/60 focus:border-brand-blue aria-[invalid=true]:border-red-400'
+
+const toLatinDigits = (value: string) =>
+  value.replace(/[\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
 
 function validate(values: FormValues) {
   const errors: Record<string, string> = {}
+
   if (values.name.trim().length < 3) errors.name = 'نام و نام خانوادگی را کامل وارد کنید.'
+
   const contact = values.contact.trim()
   const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contact)
-  const isPhone = /^[0-9\u06F0-\u06F9+\-\s()]{8,20}$/.test(contact)
+  const phoneDigits = toLatinDigits(contact).replace(/[\s\-()]/g, '')
+  const isPhone = /^\+?\d{10,15}$/.test(phoneDigits)
   if (!contact) errors.contact = 'ایمیل یا شماره تماس الزامی است.'
   else if (!isEmail && !isPhone) errors.contact = 'ایمیل یا شماره تماس معتبر نیست.'
+
+  const website = values.website.trim()
+  if (website && !/^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}([/?#]\S*)?$/i.test(website)) {
+    errors.website = 'آدرس وب‌سایت معتبر نیست؛ مانند example.com'
+  }
+
   if (values.message.trim().length < 10) errors.message = 'توضیحات پروژه را کمی کامل‌تر بنویسید.'
   return errors
 }
@@ -47,26 +59,40 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [status, setStatus] = useState<Status>('idle')
   const [serverError, setServerError] = useState<string | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
+  const inFlightRef = useRef(false)
 
-  const update = (key: keyof FormValues) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-    setValues((current) => ({ ...current, [key]: event.target.value }))
-    setErrors((current) => {
-      if (!current[key]) return current
-      const next = { ...current }
-      delete next[key]
-      return next
-    })
+  const update =
+    (key: keyof FormValues) =>
+    (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+      setValues((current) => ({ ...current, [key]: event.target.value }))
+      setErrors((current) => {
+        if (!current[key]) return current
+        const next = { ...current }
+        delete next[key]
+        return next
+      })
+    }
+
+  const focusFirstInvalid = (fieldErrors: Record<string, string>) => {
+    const firstKey = Object.keys(fieldErrors)[0]
+    if (!firstKey) return
+    const field = formRef.current?.querySelector<HTMLElement>(`#${firstKey}`)
+    field?.focus()
   }
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (inFlightRef.current) return
     const clientErrors = validate(values)
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors)
       setStatus('error')
       setServerError('لطفاً خطاهای فرم را بررسی کنید.')
+      focusFirstInvalid(clientErrors)
       return
     }
+    inFlightRef.current = true
     setStatus('submitting')
     setServerError(null)
     try {
@@ -79,7 +105,10 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
         | { ok?: boolean; errors?: Record<string, string>; error?: string }
         | null
       if (!response.ok || !data?.ok) {
-        if (data?.errors) setErrors(data.errors)
+        if (data?.errors) {
+          setErrors(data.errors)
+          focusFirstInvalid(data.errors)
+        }
         setServerError(data?.error ?? 'ارسال درخواست ممکن نشد. لطفاً دوباره تلاش کنید.')
         setStatus('error')
         return
@@ -89,6 +118,8 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
     } catch {
       setServerError('ارتباط با سرور برقرار نشد. اتصال اینترنت خود را بررسی کنید.')
       setStatus('error')
+    } finally {
+      inFlightRef.current = false
     }
   }
 
@@ -120,19 +151,29 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
   }
 
   const submitting = status === 'submitting'
+  const requiredMark = (
+    <span aria-hidden="true" className="text-red-600">
+      *
+    </span>
+  )
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="panel p-5 sm:p-7">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="panel p-5 sm:p-7">
+      <p className="mb-4 text-[11px] text-brand-muted">
+        فیلدهای دارای <span className="text-red-600">*</span> الزامی هستند.
+      </p>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="name" className="mb-1.5 block text-[12px] font-medium text-brand-navy">
-            نام و نام خانوادگی
+            نام و نام خانوادگی {requiredMark}
           </label>
           <input
             id="name"
             name="name"
             type="text"
             autoComplete="name"
+            required
+            aria-required="true"
             className={fieldBase}
             value={values.name}
             onChange={update('name')}
@@ -141,7 +182,7 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
             disabled={submitting}
           />
           {errors.name ? (
-            <p id="name-error" className="mt-1 text-[11px] text-red-600">
+            <p id="name-error" role="alert" className="mt-1 text-[11px] text-red-600">
               {errors.name}
             </p>
           ) : null}
@@ -149,7 +190,7 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
 
         <div>
           <label htmlFor="contact" className="mb-1.5 block text-[12px] font-medium text-brand-navy">
-            ایمیل یا شماره تماس
+            ایمیل یا شماره تماس {requiredMark}
           </label>
           <input
             id="contact"
@@ -157,6 +198,8 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
             type="text"
             inputMode="email"
             autoComplete="email"
+            required
+            aria-required="true"
             className={fieldBase}
             value={values.contact}
             onChange={update('contact')}
@@ -165,7 +208,7 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
             disabled={submitting}
           />
           {errors.contact ? (
-            <p id="contact-error" className="mt-1 text-[11px] text-red-600">
+            <p id="contact-error" role="alert" className="mt-1 text-[11px] text-red-600">
               {errors.contact}
             </p>
           ) : null}
@@ -179,12 +222,20 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
             id="website"
             name="website"
             type="text"
+            inputMode="url"
             className={`${fieldBase} ltr text-left`}
             placeholder="example.com"
             value={values.website}
             onChange={update('website')}
+            aria-invalid={Boolean(errors.website)}
+            aria-describedby={errors.website ? 'website-error' : undefined}
             disabled={submitting}
           />
+          {errors.website ? (
+            <p id="website-error" role="alert" className="mt-1 text-[11px] text-red-600">
+              {errors.website}
+            </p>
+          ) : null}
         </div>
 
         <div>
@@ -239,12 +290,14 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
 
       <div className="mt-4">
         <label htmlFor="message" className="mb-1.5 block text-[12px] font-medium text-brand-navy">
-          توضیحات پروژه
+          توضیحات پروژه {requiredMark}
         </label>
         <textarea
           id="message"
           name="message"
           rows={5}
+          required
+          aria-required="true"
           className={`${fieldBase} resize-y leading-7`}
           value={values.message}
           onChange={update('message')}
@@ -253,7 +306,7 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
           disabled={submitting}
         />
         {errors.message ? (
-          <p id="message-error" className="mt-1 text-[11px] text-red-600">
+          <p id="message-error" role="alert" className="mt-1 text-[11px] text-red-600">
             {errors.message}
           </p>
         ) : null}
@@ -266,7 +319,7 @@ export function ContactForm({ defaultService = '' }: { defaultService?: string }
       ) : null}
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <button type="submit" className="btn btn-primary" disabled={submitting}>
+        <button type="submit" className="btn btn-primary" disabled={submitting} aria-busy={submitting}>
           {submitting ? 'در حال ارسال…' : 'ارسال درخواست همکاری'}
         </button>
         <p className="text-[11px] text-brand-muted">

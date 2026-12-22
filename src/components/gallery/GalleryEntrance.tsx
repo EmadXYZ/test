@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { brand } from '../../data/brand'
 import { AssetImage } from '../ui/AssetImage'
+import { BrandMark } from '../ui/BrandMark'
 
 interface GalleryEntranceProps {
   visible: boolean
@@ -21,6 +22,12 @@ export function GalleryEntrance({ visible, onEnter }: GalleryEntranceProps) {
 
       <div className="shell relative grid max-h-full items-center gap-6 overflow-y-auto py-16 md:grid-cols-[1.15fr_0.85fr] md:gap-12 md:py-20">
         <div className="max-w-xl">
+          <div className="mb-3 flex items-center gap-3">
+            <BrandMark showWordmark={false} />
+            <span aria-hidden="true" className="h-4 w-px bg-brand-border" />
+            <span className="text-[11px] font-medium text-brand-muted">گالری دیجیتال</span>
+          </div>
+
           <div className="flex items-center gap-3 sm:hidden">
             <div className="h-14 w-14 overflow-hidden rounded-2xl border border-white bg-brand-navy">
               <AssetImage

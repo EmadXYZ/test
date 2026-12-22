@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { Project } from '../../data/projects'
 import { getProjectNeighbours } from '../../data/projects'
 import { ProjectScreenshotPreview } from './ProjectScreenshotPreview'
@@ -15,8 +15,10 @@ interface ProjectDetailModalProps {
 export function ProjectDetailModal({ project, onClose, onNavigate }: ProjectDetailModalProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const [fullView, setFullView] = useState(false)
+  const closeFullView = useCallback(() => setFullView(false), [])
   const { previous, next } = getProjectNeighbours(project.slug)
-  useDialogA11y(!fullView, onClose, panelRef)
+  // While the nested full-screen viewer is open, it owns focus and Escape.
+  useDialogA11y(!fullView, onClose, panelRef, { restoreFocus: !fullView })
 
   return (
     <>
@@ -55,7 +57,10 @@ export function ProjectDetailModal({ project, onClose, onNavigate }: ProjectDeta
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
-                  onClick={() => setFullView(true)}
+                  onClick={(event) => {
+                    event.currentTarget.focus()
+                    setFullView(true)
+                  }}
                 >
                   نمایش تصویر کامل
                 </button>
@@ -163,7 +168,7 @@ export function ProjectDetailModal({ project, onClose, onNavigate }: ProjectDeta
         </div>
       </div>
 
-      {fullView ? <FullScreenshotViewer project={project} onClose={() => setFullView(false)} /> : null}
+      {fullView ? <FullScreenshotViewer project={project} onClose={closeFullView} /> : null}
     </>
   )
 }

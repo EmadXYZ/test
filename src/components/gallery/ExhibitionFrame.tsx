@@ -1,8 +1,9 @@
 import type { Exhibit } from './layout'
 
 /**
- * The architectural bezel for a floating exhibition slate. The screen itself is
- * a DOM layer (see ExhibitOverlays) that sits exactly on top of this frame.
+ * The architectural bezel for a wall-mounted exhibition screen. The screen
+ * itself is a DOM layer (see ExhibitOverlays) that sits exactly on top of this
+ * frame; the inner plane is wall-toned so no black void shows through.
  */
 export function ExhibitionFrame({ exhibit }: { exhibit: Exhibit }) {
   const { position, rotationY, width, height } = exhibit
@@ -15,7 +16,7 @@ export function ExhibitionFrame({ exhibit }: { exhibit: Exhibit }) {
       </mesh>
       <mesh position={[0, 0, 0.055]}>
         <planeGeometry args={[width, height]} />
-        <meshBasicMaterial color="#08101f" />
+        <meshStandardMaterial color="#e9eef8" roughness={0.9} />
       </mesh>
     </group>
   )

@@ -1,12 +1,12 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { ContactForm } from '../components/contact/ContactForm'
-import { services } from '../data/content'
+import { resolveServiceTitle, services } from '../data/content'
 import { brand, hasContactChannel } from '../data/brand'
 import { useSeo } from '../lib/useSeo'
 
 export default function Contact() {
   const [params] = useSearchParams()
-  const preselected = params.get('service') ?? ''
+  const preselected = resolveServiceTitle(params.get('service') ?? '')
   const channels = [
     { key: 'email' as const, labelFa: 'ایمیل', href: (value: string) => `mailto:${value}` },
     { key: 'phone' as const, labelFa: 'تلفن', href: (value: string) => `tel:${value}` },
@@ -67,8 +67,8 @@ export default function Contact() {
               </ul>
             ) : (
               <p className="mt-3 text-[12px] leading-7 text-brand-muted">
-                راه‌های تماس مستقیم هنوز از سوی مالک سایت تأیید نشده‌اند؛ برای همین فقط فرم درخواست
-                همکاری فعال است و اطلاعات تماس نمایش داده نمی‌شود.
+                برای شروع همکاری، فرم درخواست را تکمیل کنید؛ درخواست شما به‌صورت خصوصی بررسی می‌شود و
+                در اولین فرصت پاسخ داده می‌شود.
               </p>
             )}
             <p className="mt-3 text-[11px] leading-6 text-brand-muted">

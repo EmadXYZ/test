@@ -1,14 +1,29 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { CAMERA_Y, END_Z, START_Z } from './layout'
+import { rooms, type RoomConfig } from './layout'
+
+export interface FocusPose {
+  camera: [number, number, number]
+  lookAt: [number, number, number]
+}
 
 const targetPosition = new THREE.Vector3()
 const lookTarget = new THREE.Vector3()
-const currentLook = new THREE.Vector3(0, CAMERA_Y, START_Z - 8)
+const currentLook = new THREE.Vector3(...rooms[0].lookAt)
 
-/** Scroll-driven camera dolly with damped acceleration and deceleration. */
-export function CameraRig({ progressRef }: { progressRef: RefObject<number> }) {
+/**
+ * Camera controller. It settles on the centralised pose of the active room
+ * (or on a focused exhibit's pose) with damped motion, and updates its world
+ * matrix before the screen projector runs in the same frame.
+ */
+export function CameraRig({
+  activeRoom,
+  focusRef,
+}: {
+  activeRoom: number
+  focusRef: RefObject<FocusPose | null>
+}) {
   const { camera, size } = useThree()
   const fovApplied = useRef(0)
 
@@ -23,17 +38,19 @@ export function CameraRig({ progressRef }: { progressRef: RefObject<number> }) {
   }, [camera, size.width])
 
   useFrame((_, delta) => {
-    const progress = Math.min(Math.max(progressRef.current ?? 0, 0), 1)
-    const z = THREE.MathUtils.lerp(START_Z, END_Z, progress)
-    const drift = Math.sin(progress * Math.PI * 1.6) * 0.55
+    const room: RoomConfig = rooms[Math.min(Math.max(activeRoom, 0), rooms.length - 1)]
+    const focus = focusRef.current
+    const pose = focus ?? room
 
-    targetPosition.set(drift, CAMERA_Y + Math.sin(progress * Math.PI * 2.2) * 0.05, z)
-    lookTarget.set(drift * 0.35, CAMERA_Y - 0.02, z - 7)
+    targetPosition.set(pose.camera[0], pose.camera[1], pose.camera[2])
+    lookTarget.set(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2])
 
     const damping = 1 - Math.exp(-6 * Math.min(delta, 0.1))
     camera.position.lerp(targetPosition, damping)
     currentLook.lerp(lookTarget, damping)
     camera.lookAt(currentLook)
+    // Keep matrixWorldInverse in sync so the projector uses this frame's camera.
+    camera.updateMatrixWorld()
   })
 
   return null

@@ -37,7 +37,10 @@ export default function Services() {
                 <h2 className="mt-2 text-lg font-black text-brand-navy">{service.titleFa}</h2>
                 <p className="mt-2 text-[13px] leading-7 text-brand-ink">{service.detailFa}</p>
               </div>
-              <Link to="/contact/" className="btn btn-ghost btn-sm mt-4 self-start">
+              <Link
+                to={`/contact/?service=${encodeURIComponent(service.id)}`}
+                className="btn btn-ghost btn-sm mt-4 self-start"
+              >
                 درخواست این خدمت
               </Link>
             </article>

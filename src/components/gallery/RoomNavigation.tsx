@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { spaces } from '../../data/content'
 import { toFaDigits } from '../../lib/hooks'
@@ -19,6 +19,8 @@ export function RoomNavigation({
 }: RoomNavigationProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const barRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
 
   // The progress bar is updated imperatively so scrolling never re-renders the scene.
   useEffect(() => {
@@ -35,6 +37,54 @@ export function RoomNavigation({
       window.removeEventListener('resize', update)
     }
   }, [])
+
+  const closeMenu = useCallback((restoreFocus = false) => {
+    setMenuOpen(false)
+    if (restoreFocus) triggerRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const items = () =>
+      Array.from(panelRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])
+
+    items()[0]?.focus()
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        closeMenu(true)
+        return
+      }
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') {
+        return
+      }
+      const list = items()
+      if (list.length === 0) return
+      event.preventDefault()
+      const current = list.indexOf(document.activeElement as HTMLElement)
+      let next = 0
+      if (event.key === 'ArrowDown') next = (current + 1) % list.length
+      else if (event.key === 'ArrowUp') next = (current - 1 + list.length) % list.length
+      else if (event.key === 'End') next = list.length - 1
+      list[next]?.focus()
+    }
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node
+      if (!panelRef.current?.contains(target) && !triggerRef.current?.contains(target)) {
+        closeMenu(false)
+      }
+    }
+
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('pointerdown', onPointerDown)
+    }
+  }, [menuOpen, closeMenu])
+
   const space = spaces[activeRoom]
   const previous = activeRoom > 0 ? activeRoom - 1 : null
   const next = activeRoom < spaces.length - 1 ? activeRoom + 1 : null
@@ -43,6 +93,8 @@ export function RoomNavigation({
     <div className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex flex-col items-center gap-2 px-3 sm:bottom-5">
       {menuOpen ? (
         <div
+          ref={panelRef}
+          id="room-menu-panel"
           className="pointer-events-auto w-full max-w-md rounded-3xl border border-brand-border bg-white/95 p-2 shadow-[0_30px_80px_-40px_rgba(11,28,61,0.6)] backdrop-blur"
           role="menu"
           aria-label="فهرست فضاهای گالری"
@@ -52,7 +104,7 @@ export function RoomNavigation({
             <button
               type="button"
               className="text-[11px] text-brand-blue"
-              onClick={() => setMenuOpen(false)}
+              onClick={() => closeMenu(true)}
             >
               بستن
             </button>
@@ -65,7 +117,7 @@ export function RoomNavigation({
                   role="menuitem"
                   onClick={() => {
                     onSelectRoom(item.index)
-                    setMenuOpen(false)
+                    closeMenu(true)
                   }}
                   aria-current={item.index === activeRoom ? 'true' : undefined}
                   className={`flex w-full items-center justify-between gap-3 rounded-2xl px-3 py-2.5 text-right transition ${
@@ -76,7 +128,7 @@ export function RoomNavigation({
                 >
                   <span className="flex items-center gap-2">
                     <span className="text-[11px] text-brand-muted">
-                      {toFaDigits(String(item.index).padStart(2, '0'))}
+                      {toFaDigits(String(item.index + 1).padStart(2, '0'))}
                     </span>
                     <span className="text-[13px] font-medium">{item.navFa}</span>
                   </span>
@@ -112,9 +164,12 @@ export function RoomNavigation({
           </button>
 
           <button
+            ref={triggerRef}
             type="button"
             onClick={() => setMenuOpen((open) => !open)}
             aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            aria-controls="room-menu-panel"
             className="flex min-w-0 flex-1 flex-col items-center rounded-full px-2 py-1 transition hover:bg-brand-soft"
           >
             <span className="text-[10px] text-brand-muted">

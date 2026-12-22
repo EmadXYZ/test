@@ -1,7 +1,16 @@
-import { useEffect, type RefObject } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])'
+
+interface DialogA11yOptions {
+  /**
+   * Whether closing this dialog should return focus to the element that was
+   * focused when it opened. Pass false when a nested dialog takes over (the
+   * nested dialog then restores focus to its own trigger).
+   */
+  restoreFocus?: boolean
+}
 
 /**
  * Accessible dialog behaviour: Escape to close, focus containment,
@@ -11,7 +20,11 @@ export function useDialogA11y(
   open: boolean,
   onClose: () => void,
   containerRef: RefObject<HTMLElement>,
+  options?: DialogA11yOptions,
 ) {
+  const restoreRef = useRef(options?.restoreFocus ?? true)
+  restoreRef.current = options?.restoreFocus ?? true
+
   useEffect(() => {
     if (!open) return
     const previouslyFocused = document.activeElement as HTMLElement | null
@@ -29,8 +42,10 @@ export function useDialogA11y(
         (element) => element.offsetParent !== null || element === document.activeElement,
       )
 
+    // Only move focus into the dialog on first open — when it re-activates
+    // after a nested dialog closes, the nested dialog already restored focus.
     const first = focusables()[0]
-    first?.focus()
+    if (!container?.contains(document.activeElement)) first?.focus()
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -57,7 +72,7 @@ export function useDialogA11y(
       document.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = overflow
       document.body.style.paddingRight = paddingRight
-      previouslyFocused?.focus?.()
+      if (restoreRef.current && previouslyFocused?.isConnected) previouslyFocused.focus()
     }
   }, [open, onClose, containerRef])
 }

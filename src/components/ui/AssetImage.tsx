@@ -18,7 +18,8 @@ type Status = 'remote' | 'local' | 'failed'
 /**
  * Renders an owner-supplied original image. If the remote host cannot be
  * reached it tries the local copy in /assets/uploads, and finally shows an
- * explicit, honest placeholder instead of a fabricated screenshot.
+ * explicit, honest placeholder with a retry action instead of a fabricated
+ * screenshot or an empty black box.
  */
 export function AssetImage({
   src,
@@ -33,9 +34,11 @@ export function AssetImage({
   onReady,
 }: AssetImageProps) {
   const [status, setStatus] = useState<Status>('remote')
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     setStatus('remote')
+    setAttempt(0)
   }, [src])
 
   const currentSrc = status === 'remote' ? src : status === 'local' ? fallbackSrc : undefined
@@ -43,13 +46,20 @@ export function AssetImage({
   if (!currentSrc) {
     return (
       <div className={`relative flex h-full w-full items-center justify-center overflow-hidden ${className}`}>
-        <AssetPlaceholder label={label ?? alt} />
+        <AssetPlaceholder
+          label={label ?? alt}
+          onRetry={() => {
+            setStatus('remote')
+            setAttempt((value) => value + 1)
+          }}
+        />
       </div>
     )
   }
 
   return (
     <img
+      key={`${status}-${attempt}`}
       src={currentSrc}
       alt={alt}
       loading={loading}
@@ -69,7 +79,13 @@ export function AssetImage({
 }
 
 /** Honest, designed fallback used when an original asset cannot be loaded. */
-export function AssetPlaceholder({ label }: { label: string }) {
+export function AssetPlaceholder({
+  label,
+  onRetry,
+}: {
+  label: string
+  onRetry?: () => void
+}) {
   return (
     <div
       className="flex h-full w-full flex-col items-center justify-center gap-3 px-4 py-6 text-center"
@@ -85,9 +101,18 @@ export function AssetPlaceholder({ label }: { label: string }) {
         ص
       </span>
       <p className="max-w-[24ch] text-[13px] leading-6 text-white/80">{label}</p>
-      <p className="max-w-[26ch] text-[11px] leading-5 text-white/45">
-        تصویر اصلی در این محیط بارگذاری نشد؛ فایل اصلی می‌تواند در پوشه assets قرار گیرد.
+      <p role="alert" className="max-w-[26ch] text-[11px] leading-5 text-white/55">
+        تصویر اصلی بارگذاری نشد. می‌توانید دوباره تلاش کنید.
       </p>
+      {onRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="rounded-full border border-white/25 px-3 py-1 text-[11px] text-white hover:border-[#5DB5FF]"
+        >
+          تلاش دوباره
+        </button>
+      ) : null}
     </div>
   )
 }

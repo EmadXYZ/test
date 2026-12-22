@@ -1,6 +1,6 @@
 import { useMemo, type RefObject } from 'react'
 import { ExhibitionFrame } from './ExhibitionFrame'
-import { CameraRig } from './CameraRig'
+import { CameraRig, type FocusPose } from './CameraRig'
 import { ScreenProjector } from './ScreenProjector'
 import {
   BACK_WALL_Z,
@@ -10,7 +10,9 @@ import {
   ROOM_COUNT,
   ROOM_LENGTH,
   exhibits,
+  exhibitsForRoom,
   roomCenterZ,
+  rooms,
 } from './layout'
 
 const CORRIDOR_LENGTH = FRONT_WALL_Z - BACK_WALL_Z
@@ -18,15 +20,15 @@ const CORRIDOR_MID_Z = (FRONT_WALL_Z + BACK_WALL_Z) / 2
 const HALF_WIDTH = CORRIDOR_WIDTH / 2
 
 interface GallerySceneProps {
-  progressRef: RefObject<number>
   activeRoom: number
+  focusRef: RefObject<FocusPose | null>
 }
 
 /** Matte architecture: corridor, ceiling coves, portals and room lighting. */
 function Architecture() {
-  const rooms = useMemo(() => Array.from({ length: ROOM_COUNT }, (_, index) => index), [])
+  const roomIndexes = useMemo(() => Array.from({ length: ROOM_COUNT }, (_, index) => index), [])
   const portals = useMemo(
-    () => Array.from({ length: ROOM_COUNT - 1 }, (_, index) => -(index + 1) * ROOM_LENGTH + ROOM_LENGTH / 2),
+    () => Array.from({ length: ROOM_COUNT - 1 }, (_, index) => -(index + 1) * ROOM_LENGTH),
     [],
   )
 
@@ -61,22 +63,22 @@ function Architecture() {
         <meshStandardMaterial color="#eef2fa" roughness={0.95} />
       </mesh>
 
-      {rooms.map((index) => {
+      {roomIndexes.map((index) => {
         const z = roomCenterZ(index)
         return (
           <group key={index}>
             {/* ceiling light panel */}
             <mesh position={[0, CORRIDOR_HEIGHT - 0.04, z]}>
-              <boxGeometry args={[1.7, 0.05, 8.4]} />
+              <boxGeometry args={[1.7, 0.05, 10.5]} />
               <meshBasicMaterial color="#f4f8ff" />
             </mesh>
             {/* wall-top LED coves */}
             <mesh position={[-HALF_WIDTH + 0.04, CORRIDOR_HEIGHT - 0.3, z]}>
-              <boxGeometry args={[0.03, 0.05, 11]} />
+              <boxGeometry args={[0.03, 0.05, 13]} />
               <meshBasicMaterial color="#cfe3ff" />
             </mesh>
             <mesh position={[HALF_WIDTH - 0.04, CORRIDOR_HEIGHT - 0.3, z]}>
-              <boxGeometry args={[0.03, 0.05, 11]} />
+              <boxGeometry args={[0.03, 0.05, 13]} />
               <meshBasicMaterial color="#cfe3ff" />
             </mesh>
             {/* skirting */}
@@ -89,8 +91,8 @@ function Architecture() {
               <meshStandardMaterial color="#c9d5e8" roughness={0.7} />
             </mesh>
             {/* soft room light */}
-            <pointLight position={[0, CORRIDOR_HEIGHT - 0.6, z]} intensity={14} distance={26} decay={2} color="#e8f1ff" />
-            <pointLight position={[0, 1.4, z - 2]} intensity={4} distance={12} decay={2} color="#5DB5FF" />
+            <pointLight position={[0, CORRIDOR_HEIGHT - 0.6, z]} intensity={16} distance={30} decay={2} color="#e8f1ff" />
+            <pointLight position={[0, 1.4, z - 2]} intensity={4} distance={14} decay={2} color="#5DB5FF" />
           </group>
         )
       })}
@@ -120,29 +122,33 @@ function Architecture() {
   )
 }
 
-export function GalleryScene({ progressRef, activeRoom }: GallerySceneProps) {
-  const nearby = exhibits.filter((exhibit) => Math.abs(exhibit.roomIndex - activeRoom) <= 1)
+export function GalleryScene({ activeRoom, focusRef }: GallerySceneProps) {
+  // Frames and DOM overlays always cover the same set: the active room and its
+  // neighbours, so no frame is ever rendered without its screen.
+  const mounted = useMemo(() => {
+    const ids = new Set<string>()
+    for (const index of [activeRoom - 1, activeRoom, activeRoom + 1]) {
+      const room = rooms[index]
+      if (room) room.exhibitIds.forEach((id) => ids.add(id))
+    }
+    return exhibits.filter((exhibit) => ids.has(exhibit.id))
+  }, [activeRoom])
 
   return (
     <>
       <color attach="background" args={['#eef2fa']} />
-      <fog attach="fog" args={['#eef2fa', 26, 96]} />
+      <fog attach="fog" args={['#eef2fa', 30, 110]} />
       <ambientLight intensity={0.85} />
       <hemisphereLight args={['#ffffff', '#c6d4e8', 0.55]} />
       <Architecture />
-      {exhibits.map((exhibit) => (
+      {mounted.map((exhibit) => (
         <ExhibitionFrame key={exhibit.id} exhibit={exhibit} />
       ))}
-      <ScreenProjector
-        items={nearby.map((exhibit) => ({
-          id: exhibit.id,
-          position: exhibit.position,
-          rotationY: exhibit.rotationY,
-          width: exhibit.width,
-          height: exhibit.height,
-        }))}
-      />
-      <CameraRig progressRef={progressRef} />
+      {/* CameraRig runs first so the projector sees this frame's camera. */}
+      <CameraRig activeRoom={activeRoom} focusRef={focusRef} />
+      <ScreenProjector items={mounted} />
     </>
   )
 }
+
+export { exhibitsForRoom }

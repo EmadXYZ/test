@@ -1,17 +1,15 @@
 import { useMemo } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { PX_PER_UNIT } from './layout'
+import { PX_PER_UNIT, SCREEN_PLANE_OFFSET, type Exhibit } from './layout'
 
-export interface ScreenTransform {
-  /** CSS matrix3d mapping the DOM screen rect onto its projected quad. */
-  matrix: string | null
-  opacity: number
-  visible: boolean
+/** DOM elements for each exhibit, registered by ExhibitOverlays. */
+export const screenElements = new Map<string, HTMLDivElement>()
+
+export function registerScreenElement(id: string, element: HTMLDivElement | null) {
+  if (element) screenElements.set(id, element)
+  else screenElements.delete(id)
 }
-
-/** Screen-space placement of each exhibit slate, written by the projector. */
-export const screenTransforms = new Map<string, ScreenTransform>()
 
 /**
  * Builds a CSS matrix3d for the homography that maps a w×h rectangle onto the
@@ -64,21 +62,22 @@ function quadMatrix(w: number, h: number, points: [number, number][]): string | 
   return `matrix3d(${h11}, ${h21}, 0, ${h31}, ${h12}, ${h22}, 0, ${h32}, 0, 0, 1, 0, ${h13}, ${h23}, 0, ${h33})`
 }
 
-export interface ProjectorItem {
-  id: string
-  position: [number, number, number]
-  rotationY: number
-  width: number
-  height: number
-}
+const CORNERS: [number, number][] = [
+  [-1, 1],
+  [1, 1],
+  [1, -1],
+  [-1, -1],
+]
 
 /**
- * Projects each wall-mounted exhibit plane to screen space. The plane can be
- * rotated about Y, so its four corners are projected and fitted with a
+ * Projects each wall-mounted exhibit plane to screen space and writes the
+ * matching transform straight onto the DOM element in the same frame as the
+ * camera update, so the screenshot can never drift from its frame. The plane
+ * can be rotated about Y, so its four corners are projected and fitted with a
  * projective (matrix3d) transform — this keeps the screenshots as real DOM
  * images (no cross-origin texture restrictions) with crisp Persian text.
  */
-export function ScreenProjector({ items }: { items: ProjectorItem[] }) {
+export function ScreenProjector({ items }: { items: Exhibit[] }) {
   const { camera, size } = useThree()
   const world = useMemo(() => new THREE.Vector3(), [])
   const camSpace = useMemo(() => new THREE.Vector3(), [])
@@ -88,33 +87,31 @@ export function ScreenProjector({ items }: { items: ProjectorItem[] }) {
     const viewportHeight = size.height || 1
 
     for (const item of items) {
+      const element = screenElements.get(item.id)
+      if (!element) continue
+
       const [px, py, pz] = item.position
       const cos = Math.cos(item.rotationY)
       const sin = Math.sin(item.rotationY)
       const halfW = item.width / 2
       const halfH = item.height / 2
-      // Local +x axis rotated about Y: (cos, 0, -sin); local +y stays (0, 1, 0).
+      // Local +x axis rotated about Y: (cos, 0, -sin); normal: (sin, 0, cos).
       const rx = cos * halfW
       const rz = -sin * halfW
-
-      const corners: [number, number][] = [
-        [-1, 1],
-        [1, 1],
-        [1, -1],
-        [-1, -1],
-      ]
-      const points: [number, number][] = []
-      let behind = false
-      let centerDepth = 0
+      const ox = px + sin * SCREEN_PLANE_OFFSET
+      const oz = pz + cos * SCREEN_PLANE_OFFSET
 
       camSpace.set(px, py, pz).applyMatrix4(camera.matrixWorldInverse)
-      centerDepth = -camSpace.z
+      const centerDepth = -camSpace.z
 
-      for (let i = 0; i < corners.length; i++) {
-        const [su, sv] = corners[i]
-        world.set(px + su * rx, py + sv * halfH, pz + su * rz)
+      const points: [number, number][] = []
+      let behind = false
+
+      for (let i = 0; i < CORNERS.length; i++) {
+        const [su, sv] = CORNERS[i]
+        world.set(ox + su * rx, py + sv * halfH, oz + su * rz)
         camSpace.copy(world).applyMatrix4(camera.matrixWorldInverse)
-        if (-camSpace.z < 0.2) {
+        if (-camSpace.z < 0.15) {
           behind = true
           break
         }
@@ -122,25 +119,28 @@ export function ScreenProjector({ items }: { items: ProjectorItem[] }) {
         points.push([(projected.x * 0.5 + 0.5) * size.width, (-projected.y * 0.5 + 0.5) * viewportHeight])
       }
 
-      if (behind || centerDepth < 0.8) {
-        screenTransforms.set(item.id, { matrix: null, opacity: 0, visible: false })
-        continue
-      }
-
-      const matrix = quadMatrix(item.width * PX_PER_UNIT, item.height * PX_PER_UNIT, points)
+      const matrix = behind || centerDepth < 0.4 ? null : quadMatrix(item.width * PX_PER_UNIT, item.height * PX_PER_UNIT, points)
       if (!matrix) {
-        screenTransforms.set(item.id, { matrix: null, opacity: 0, visible: false })
+        if (element.style.opacity !== '0') {
+          element.style.opacity = '0'
+          element.style.pointerEvents = 'none'
+        }
         continue
       }
 
-      const nearFade = Math.min(1, Math.max(0, (centerDepth - 0.8) / 1.4))
-      const farFade = Math.min(1, Math.max(0, (52 - centerDepth) / 12))
+      const nearFade = Math.min(1, Math.max(0, (centerDepth - 0.4) / 1.2))
+      const farFade = Math.min(1, Math.max(0, (64 - centerDepth) / 14))
+      const opacity = nearFade * farFade
 
-      screenTransforms.set(item.id, {
-        matrix,
-        opacity: nearFade * farFade,
-        visible: true,
-      })
+      if (opacity < 0.02) {
+        element.style.opacity = '0'
+        element.style.pointerEvents = 'none'
+        continue
+      }
+
+      element.style.transform = matrix
+      element.style.opacity = String(opacity)
+      element.style.pointerEvents = opacity > 0.45 ? 'auto' : 'none'
     }
   })
 
