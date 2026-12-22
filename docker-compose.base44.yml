@@ -1,0 +1,67 @@
+# Development environment for SahebiWeb — The Digital Experience.
+# Runs the Vite dev server from the cloned source (live reload) plus a small
+# contact API service that stores genuine form submissions.
+name: sahebiweb
+
+services:
+  web:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    volumes:
+      - ./:/app
+      - web_node_modules:/app/node_modules
+    environment:
+      - BASE44_PREVIEW_MODE
+      - BASE44_PUBLIC_HOST_SUFFIX
+      - BASE44_SANDBOX_HOST_DOMAIN
+      - CHOKIDAR_USEPOLLING=1
+      - API_URL=http://api:4000
+    command:
+      - sh
+      - -ec
+      - |
+        npm install --no-audit --no-fund
+        exec npm run dev -- --host 0.0.0.0 --port 3000
+    ports:
+      - '3000:3000'
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: on-failure
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 6s
+      retries: 6
+      start_period: 120s
+
+  api:
+    image: node:22-bookworm-slim
+    working_dir: /app/api
+    volumes:
+      - ./api:/app/api
+      - api_data:/data
+    environment:
+      - BASE44_PREVIEW_MODE
+      - DATA_DIR=/data
+      - PORT=4000
+    command: ['node', '--watch', 'server.mjs']
+    restart: on-failure
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+volumes:
+  web_node_modules:
+  api_data:
