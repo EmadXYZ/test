@@ -20,7 +20,7 @@ function useScreenshotScroll() {
     if (!frame || !content) return
     const distance = Math.max(0, content.scrollHeight - frame.clientHeight)
     setOffset(distance)
-    setDuration(clamp(distance / 90, 4, 18))
+    setDuration(clamp(distance / 240, 2.5, 9))
   }, [])
 
   useEffect(() => {

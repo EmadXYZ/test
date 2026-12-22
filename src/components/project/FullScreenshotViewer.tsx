@@ -1,15 +1,9 @@
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import type { Project } from '../../data/projects'
 import { AssetImage } from '../ui/AssetImage'
 import { useDialogA11y } from '../../lib/useDialogA11y'
 
-const ZOOMS = [
-  { label: 'تناسب صفحه', value: 1 },
-  { label: 'بزرگ‌نمایی', value: 1.4 },
-  { label: 'بزرگ‌نمایی بیشتر', value: 1.9 },
-]
-
-/** Full-page screenshot reader with vertical scrolling and zoom. */
+/** Full-page screenshot reader with vertical scrolling. */
 export function FullScreenshotViewer({
   project,
   onClose,
@@ -18,7 +12,6 @@ export function FullScreenshotViewer({
   onClose: () => void
 }) {
   const panelRef = useRef<HTMLDivElement>(null)
-  const [zoom, setZoom] = useState(1)
   useDialogA11y(true, onClose, panelRef)
 
   return (
@@ -38,21 +31,6 @@ export function FullScreenshotViewer({
             </h2>
           </div>
           <div className="flex items-center gap-2">
-            {ZOOMS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                onClick={() => setZoom(option.value)}
-                aria-pressed={zoom === option.value}
-                className={`rounded-full border px-3 py-1.5 text-[11px] transition ${
-                  zoom === option.value
-                    ? 'border-[#5DB5FF] bg-[#5DB5FF]/15 text-[#BFE0FF]'
-                    : 'border-white/15 text-white/70 hover:border-white/35'
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
             <a
               href={project.websiteUrl}
               target="_blank"
@@ -72,7 +50,7 @@ export function FullScreenshotViewer({
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-[#061024]">
-          <div style={{ width: `${zoom * 100}%` }} className="mx-auto transition-[width] duration-300">
+          <div className="mx-auto w-full">
             <AssetImage
               src={project.imageUrl}
               fallbackSrc={project.localFallback}

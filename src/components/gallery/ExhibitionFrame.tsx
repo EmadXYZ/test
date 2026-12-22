@@ -5,10 +5,10 @@ import type { Exhibit } from './layout'
  * a DOM layer (see ExhibitOverlays) that sits exactly on top of this frame.
  */
 export function ExhibitionFrame({ exhibit }: { exhibit: Exhibit }) {
-  const { position, width, height } = exhibit
+  const { position, rotationY, width, height } = exhibit
 
   return (
-    <group position={position}>
+    <group position={position} rotation={[0, rotationY, 0]}>
       <mesh>
         <boxGeometry args={[width + 0.16, height + 0.16, 0.09]} />
         <meshStandardMaterial color="#12203b" metalness={0.55} roughness={0.45} />

@@ -27,8 +27,8 @@ named volume `web_node_modules` and is installed on container start. The API is 
   `Access-Control-Allow-Origin`, so WebGL textures from those URLs would taint. Instead
   `ScreenProjector` (inside the canvas) projects each slate's world position to screen space and
   `ExhibitOverlays` (plain DOM above the canvas) applies the matching transform every frame.
-  The slates are parallel to the image plane, so scale + offset is exact. Keep new exhibits
-  camera-facing (rotation 0) or the overlay will drift from its bezel.
+  Exhibits hang on the side walls (`rotationY = ±π/2`), so the projector fits a
+  `matrix3d` homography to the four projected corners instead of a plain scale + offset.
 - **Images fall back, they never get replaced.** `AssetImage` tries the owner's original URL,
   then `public/assets/uploads/<name>.webp`, then an explicit designed placeholder. The host is
   reachable from browsers but not from the sandbox, so local runs show placeholders while the

@@ -14,8 +14,8 @@ export const FRONT_WALL_Z = START_Z + 5
 export const WALL_X = CORRIDOR_WIDTH / 2 - 0.06
 export const SCREEN_W = 2.6
 export const SCREEN_H = 1.65
-/** Horizontal offset of the floating exhibition slates from the corridor axis. */
-export const SLATE_X = 2.85
+/** Distance of the wall-mounted screens from the corridor axis (flush to the walls). */
+export const WALL_MOUNT_X = CORRIDOR_WIDTH / 2 - 0.1
 
 /** CSS pixels per world unit used to size the DOM screens. */
 export const PX_PER_UNIT = 400
@@ -29,6 +29,8 @@ export type Exhibit = {
   id: string
   roomIndex: number
   position: [number, number, number]
+  /** Y rotation: screens hang on the side walls, facing into the corridor. */
+  rotationY: number
   width: number
   height: number
 } & (
@@ -38,25 +40,25 @@ export type Exhibit = {
   | { kind: 'skill'; area: SkillArea }
 )
 
-/** Distributes floating slates along a room, alternating sides of the corridor. */
+/** Distributes wall-mounted screens along a room, alternating sides of the corridor. */
 function placeAlongRoom(
   roomIndex: number,
   count: number,
-  options: { spread?: number; y?: number; x?: number } = {},
+  options: { spread?: number; y?: number } = {},
 ) {
-  const { spread = 11, y = 2.0, x = SLATE_X } = options
+  const { spread = 11, y = 2.0 } = options
   const offsets: number[] =
     count === 1
       ? [0]
       : Array.from({ length: count }, (_, index) => spread / 2 - index * (spread / (count - 1)))
 
-  return offsets.map((offset, index) => ({
-    position: [
-      count === 1 ? x : index % 2 === 0 ? x : -x,
-      y,
-      roomCenterZ(roomIndex) + offset,
-    ] as [number, number, number],
-  }))
+  return offsets.map((offset, index) => {
+    const side = count === 1 ? 1 : index % 2 === 0 ? 1 : -1
+    return {
+      position: [side * WALL_MOUNT_X, y, roomCenterZ(roomIndex) + offset] as [number, number, number],
+      rotationY: side > 0 ? -Math.PI / 2 : Math.PI / 2,
+    }
+  })
 }
 
 function projectExhibits(roomIndex: number, list: Project[], spread: number): Exhibit[] {
@@ -66,6 +68,7 @@ function projectExhibits(roomIndex: number, list: Project[], spread: number): Ex
     roomIndex,
     project: list[index],
     position: slot.position,
+    rotationY: slot.rotationY,
     width: SCREEN_W,
     height: SCREEN_H,
   }))
@@ -73,13 +76,14 @@ function projectExhibits(roomIndex: number, list: Project[], spread: number): Ex
 
 export const exhibits: Exhibit[] = [
   // Room 01 — about: authentic portrait plus the professional journey slate.
-  ...placeAlongRoom(1, 2, { spread: 9, x: 2.5 }).map((slot, index) =>
+  ...placeAlongRoom(1, 2, { spread: 9 }).map((slot, index) =>
     index === 0
       ? ({
           kind: 'portrait',
           id: 'portrait-1',
           roomIndex: 1,
           position: [slot.position[0], 2.05, slot.position[2]],
+          rotationY: slot.rotationY,
           width: 2.0,
           height: 2.5,
         } satisfies Exhibit)
@@ -91,6 +95,7 @@ export const exhibits: Exhibit[] = [
           bodyFa: 'از HTML و CSS تا بازطراحی با هوش مصنوعی',
           chips: ['WordPress', 'Elementor', 'SEO', 'AI-Assisted Design', 'Freelance'],
           position: slot.position,
+          rotationY: slot.rotationY,
           width: 2.4,
           height: 1.6,
         } satisfies Exhibit),
@@ -100,7 +105,7 @@ export const exhibits: Exhibit[] = [
   ...projectExhibits(2, companyProjects, 11.5),
 
   // Room 03 — the featured independent redesign, as a single large display.
-  ...placeAlongRoom(3, 2, { spread: 9, x: 2.55 }).map((slot, index) =>
+  ...placeAlongRoom(3, 2, { spread: 9 }).map((slot, index) =>
     index === 0
       ? ({
           kind: 'project',
@@ -108,6 +113,7 @@ export const exhibits: Exhibit[] = [
           roomIndex: 3,
           project: featuredProject,
           position: [slot.position[0], 2.05, slot.position[2]],
+          rotationY: slot.rotationY,
           width: 3.3,
           height: 2.1,
         } satisfies Exhibit)
@@ -119,6 +125,7 @@ export const exhibits: Exhibit[] = [
           bodyFa: 'این وب‌سایت در شش زبان ارائه می‌شود.',
           chips: ['فارسی', 'English', 'Русский', 'Қазақша', 'Türkmençe', 'Azərbaycanca'],
           position: slot.position,
+          rotationY: slot.rotationY,
           width: 2.4,
           height: 1.6,
         } satisfies Exhibit),
@@ -134,6 +141,7 @@ export const exhibits: Exhibit[] = [
     roomIndex: 5,
     area: skillAreas[index],
     position: slot.position,
+    rotationY: slot.rotationY,
     width: 2.5,
     height: 1.6,
   })),

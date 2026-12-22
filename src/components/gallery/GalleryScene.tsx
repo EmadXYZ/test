@@ -133,7 +133,15 @@ export function GalleryScene({ progressRef, activeRoom }: GallerySceneProps) {
       {exhibits.map((exhibit) => (
         <ExhibitionFrame key={exhibit.id} exhibit={exhibit} />
       ))}
-      <ScreenProjector items={nearby.map((exhibit) => ({ id: exhibit.id, position: exhibit.position }))} />
+      <ScreenProjector
+        items={nearby.map((exhibit) => ({
+          id: exhibit.id,
+          position: exhibit.position,
+          rotationY: exhibit.rotationY,
+          width: exhibit.width,
+          height: exhibit.height,
+        }))}
+      />
       <CameraRig progressRef={progressRef} />
     </>
   )

@@ -52,8 +52,8 @@ export function ProjectScreenshotPreview({
     if (!frame || !content) return
     const distance = Math.max(0, content.scrollHeight - frame.clientHeight)
     setOffset(distance)
-    // ~90px of screenshot travel per second, bounded so it stays readable.
-    setDuration(clamp(distance / 90, 4, 18))
+    // ~240px of screenshot travel per second, bounded so it stays readable.
+    setDuration(clamp(distance / 240, 2.5, 9))
   }, [])
 
   useEffect(() => {
